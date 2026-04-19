@@ -1,0 +1,95 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Material {
+  id                String   @id @default(uuid())
+  name              String
+  sku               String?  @unique
+  spec              String?
+  brand             String?
+  type              String?  // Material type (e.g., "CPU", "Motherboard", "RAM", "成品", "直卖成品")
+  stockQty          Int      @default(0)
+  reservedQty       Int      @default(0) // Reserved quantity
+  isTemporaryDirectSale Boolean @default(false) // True if converted from 成品 to 直卖成品 due to cancellation
+  bomItems          BomItem[]
+  inventoryLogs     InventoryLog[]
+  materialReservations MaterialReservation[]
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model BOM {
+  id          String    @id @default(uuid())
+  productName String
+  version     String?   // BOM version (e.g., "v1.0", "v2.0")
+  parentBomId String?   // Reference to parent BOM if this is a variant
+  parentBom   BOM?      @relation("BOMVariants", fields: [parentBomId], references: [id])
+  variants    BOM[]     @relation("BOMVariants")
+  bomItems    BomItem[]
+  orderItems  OrderItem[]
+  isTemplate  Boolean   @default(false) // Mark if this BOM is a template
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([productName, version])
+}
+
+model BomItem {
+  id         String   @id @default(uuid())
+  bomId      String
+  materialId String
+  quantity   Int
+  bom        BOM      @relation(fields: [bomId], references: [id], onDelete: Cascade)
+  material   Material @relation(fields: [materialId], references: [id])
+  createdAt  DateTime @default(now())
+
+  @@unique([bomId, materialId])
+}
+
+model Order {
+  id                  String      @id @default(uuid())
+  customerName        String?
+  customerRequirements String?
+  status              String      @default("待处理") // 待处理 / 就绪 / 缺料 / 待发货 / 已完成 / 取消
+  orderItems          OrderItem[]
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+}
+
+model OrderItem {
+  id                    String                 @id @default(uuid())
+  orderId               String
+  productName           String
+  quantity              Int
+  bomId                 String?
+  status                String                 @default("待处理") // 待处理 / 就绪 / 缺料 / 已完成
+  bom                   BOM?                   @relation(fields: [bomId], references: [id])
+  order                 Order                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  materialReservations MaterialReservation[]
+  createdAt             DateTime               @default(now())
+}
+
+model InventoryLog {
+  id         String   @id @default(uuid())
+  materialId String
+  changeQty  Int
+  type       String   // IN / OUT
+  material   Material @relation(fields: [materialId], references: [id])
+  createdAt  DateTime @default(now())
+}
+
+model MaterialReservation {
+  id          String    @id @default(uuid())
+  materialId  String
+  orderItemId String
+  quantity    Int
+  material    Material  @relation(fields: [materialId], references: [id])
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+}
